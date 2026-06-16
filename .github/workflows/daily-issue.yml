@@ -1,0 +1,52 @@
+name: Daily writing nudge
+
+on:
+  schedule:
+    - cron: "0 5 * * *"   # 09:00 Dubai (UTC+4) → 05:00 UTC
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  open-issue:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open today's draft note issue
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Dubai' });
+            const [y, m, d] = today.split('-');
+            const path = `notes/${y}/${m}/${d}.md`;
+
+            // Check for an existing open issue for today, skip if found
+            const { data: existing } = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: 'daily-note',
+            });
+            if (existing.some(i => i.title.includes(today))) {
+              core.info(`Already opened for ${today}, skipping.`);
+              return;
+            }
+
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `📝 Note for ${today}`,
+              labels: ['daily-note'],
+              body: [
+                `## Today's CTO observation`,
+                '',
+                `What's on your mind?`,
+                '',
+                `- [ ] Run \`./scripts/new-note.sh\` to create today's file`,
+                `- [ ] Write 50-200 words in \`${path}\``,
+                `- [ ] \`git add . && git commit -m "Note for ${today}" && git push\``,
+                `- [ ] Close this issue when published`,
+                '',
+                `_Auto-opened at 09:00 Dubai time. Close to dismiss._`,
+              ].join('\n'),
+            });
